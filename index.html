@@ -104,17 +104,16 @@ function callApi(action, args, onSuccess, onFailure) {
     })
     .catch(function (e) { if (onFailure) onFailure(e); });
 }
-var google = { script: { run: new Proxy({}, { get: function (target, prop) {
-  var handlers = { success: null, failure: null };
-  var runner = {
-    withSuccessHandler: function (fn) { handlers.success = fn; return runner; },
-    withFailureHandler: function (fn) { handlers.failure = fn; return runner; }
-  };
-  return new Proxy(runner, { get: function (t, p) {
-    if (p in t) return t[p];
-    return function () { callApi(String(p), Array.prototype.slice.call(arguments), handlers.success, handlers.failure); };
-  }});
-}})}};
+var google = { script: { run: (function () {
+  function makeRunner(handlers) {
+    return new Proxy({}, { get: function (t, p) {
+      if (p === 'withSuccessHandler') return function (fn) { handlers.success = fn; return makeRunner(handlers); };
+      if (p === 'withFailureHandler') return function (fn) { handlers.failure = fn; return makeRunner(handlers); };
+      return function () { callApi(String(p), Array.prototype.slice.call(arguments), handlers.success, handlers.failure); };
+    }});
+  }
+  return makeRunner({ success: null, failure: null });
+})() } };
 </script>
 <script>
 var passcode = '';
