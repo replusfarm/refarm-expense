@@ -49,6 +49,12 @@
     <h2 id="summaryTitle">今月の経費</h2>
     <label for="monthSelect">表示する月</label>
     <select id="monthSelect"></select>
+    <label for="divisionFilter">区分</label>
+    <select id="divisionFilter">
+      <option value="すべて">すべて</option>
+      <option value="農業">農業</option>
+      <option value="スノーボード">スノーボード</option>
+    </select>
     <div class="total" id="monthTotal" style="margin-top:10px">-</div>
     <div id="categoryBars"></div>
     <div id="byMonthList" style="margin-top:12px"></div>
@@ -62,6 +68,11 @@
     <img id="receiptPreview" class="hidden" alt="レシート写真">
     <div id="receiptMsg" class="msg"></div>
 
+    <label for="division">区分</label>
+    <select id="division">
+      <option value="農業">農業</option>
+      <option value="スノーボード">スノーボード</option>
+    </select>
     <label for="date">日付</label>
     <input id="date" type="date">
     <label for="category">科目</label>
@@ -121,6 +132,7 @@ var receiptBase64 = '';
 var receiptMimeType = 'image/jpeg';
 var allExpenses = [];
 var selectedMonth = '';
+var selectedDivision = 'すべて';
 
 function $(id) { return document.getElementById(id); }
 function yen(n) { return Number(n || 0).toLocaleString('ja-JP') + '円'; }
@@ -184,7 +196,9 @@ function renderMonthSelect(summary) {
   sel.value = selectedMonth;
   // 月別合計の一覧
   var totals = {};
-  allExpenses.forEach(function (e) {
+  allExpenses.filter(function (e) {
+    return selectedDivision === 'すべて' || (e.division || '農業') === selectedDivision;
+  }).forEach(function (e) {
     var m = (e.date || '').slice(0, 7);
     if (m) totals[m] = (totals[m] || 0) + Number(e.amount || 0);
   });
@@ -196,7 +210,8 @@ function renderMonthSelect(summary) {
 
 function renderMonthView() {
   var monthExpenses = allExpenses.filter(function (e) {
-    return (e.date || '').slice(0, 7) === selectedMonth;
+    return (e.date || '').slice(0, 7) === selectedMonth &&
+      (selectedDivision === 'すべて' || (e.division || '農業') === selectedDivision);
   });
   var total = 0;
   var byCategoryMap = {};
@@ -204,7 +219,7 @@ function renderMonthView() {
     total += Number(e.amount || 0);
     byCategoryMap[e.category] = (byCategoryMap[e.category] || 0) + Number(e.amount || 0);
   });
-  $('summaryTitle').textContent = monthLabel(selectedMonth) + 'の経費（' + monthExpenses.length + '件）';
+  $('summaryTitle').textContent = monthLabel(selectedMonth) + 'の経費' + (selectedDivision === 'すべて' ? '' : '（' + selectedDivision + '）') + '（' + monthExpenses.length + '件）';
   $('monthTotal').textContent = yen(total);
   var cats = Object.keys(byCategoryMap).map(function (c) {
     return { category: c, total: byCategoryMap[c] };
@@ -219,6 +234,12 @@ function renderMonthView() {
   $('listTitle').textContent = monthLabel(selectedMonth) + 'の明細';
   renderExpenses(monthExpenses);
 }
+
+$('divisionFilter').addEventListener('change', function () {
+  selectedDivision = $('divisionFilter').value;
+  renderMonthSelect();
+  renderMonthView();
+});
 
 $('monthSelect').addEventListener('change', function () {
   selectedMonth = $('monthSelect').value;
@@ -235,7 +256,7 @@ function renderExpenses(expenses) {
     var link = e.receiptImageUrl
       ? ' <a href="' + esc(e.receiptImageUrl) + '" target="_blank" rel="noopener">レシート</a>' : '';
     return '<div class="expense"><div class="expense-head"><div>' +
-      '<span class="badge">' + esc(e.category) + '</span>' + esc(e.item) + '</div>' +
+      ((e.division || '農業') === 'スノーボード' ? '<span class="badge">🏂 スノーボード</span>' : '') + '<span class="badge">' + esc(e.category) + '</span>' + esc(e.item) + '</div>' +
       '<div class="expense-amount">' + yen(e.amount) + '</div></div>' +
       '<div class="expense-sub">' + sub + link + '</div>' +
       '<div style="text-align:right"><button class="danger" data-delete="' + esc(e.id) + '">削除</button></div></div>';
@@ -325,6 +346,7 @@ $('addButton').addEventListener('click', function () {
     field: $('field').value.trim(),
     memo: $('memo').value.trim(),
     registrant: $('registrant').value,
+    division: $('division').value,
     receiptBase64: receiptBase64,
     receiptMimeType: receiptMimeType
   };
@@ -333,6 +355,7 @@ $('addButton').addEventListener('click', function () {
     return;
   }
   localStorage.setItem('expenseRegistrant', data.registrant);
+  localStorage.setItem('expenseDivision', data.division);
   $('addButton').disabled = true;
   setMsg('addMsg', '登録中…');
   google.script.run
@@ -361,6 +384,7 @@ $('addButton').addEventListener('click', function () {
   $('date').value = today.getFullYear() + '-' + mm + '-' + dd;
   $('registrant').value = localStorage.getItem('expenseRegistrant') || '阿部辰也';
   if (['阿部辰也','阿部彩未'].indexOf($('registrant').value) < 0) $('registrant').value = '阿部辰也';
+  $('division').value = localStorage.getItem('expenseDivision') || '農業';
   loadInitial();
 })();
 </script>
