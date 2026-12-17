@@ -62,12 +62,28 @@
 
   <!-- 追加フォーム -->
   <div class="card">
-    <h2>経費を追加</h2>
-    <button id="receiptButton" class="secondary">📸 レシートを撮る／写真を選ぶ</button>
+    <h2>経費・収入を追加</h2>
+    <button id="receiptButton" class="secondary">📸 レシート・明細を撮る／写真を選ぶ</button>
     <input id="receiptFile" type="file" accept="image/*" capture="environment" class="hidden">
     <img id="receiptPreview" class="hidden" alt="レシート写真">
     <div id="receiptMsg" class="msg"></div>
 
+    <label for="kind">種別</label>
+    <select id="kind">
+      <option value="経費">経費</option>
+      <option value="収入">収入</option>
+    </select>
+    <div id="incomeFields" class="hidden">
+      <label for="incomeSource">収入源</label>
+      <select id="incomeSource">
+        <option value="スクール">スクール</option>
+        <option value="関東スノーボード協会">関東スノーボード協会</option>
+        <option value="メーカー">メーカー</option>
+        <option value="その他">その他</option>
+      </select>
+      <label for="withholding">源泉徴収額（円・任意）</label>
+      <input id="withholding" type="number" inputmode="numeric" placeholder="例：2042">
+    </div>
     <label for="division">区分</label>
     <select id="division">
       <option value="農業">農業</option>
@@ -200,9 +216,9 @@ function renderMonthSelect(summary) {
     return selectedDivision === 'すべて' || (e.division || '農業') === selectedDivision;
   }).forEach(function (e) {
     var m = (e.date || '').slice(0, 7);
-    if (m) totals[m] = (totals[m] || 0) + Number(e.amount || 0);
+    if (m) totals[m] = (totals[m] || 0) + ((e.kind || '経費') === '収入' ? Number(e.amount || 0) : -Number(e.amount || 0));
   });
-  $('byMonthList').innerHTML = '<div class="hint">月別合計</div>' + list.map(function (m) {
+  $('byMonthList').innerHTML = '<div class="hint">月別差引（収入−経費）</div>' + list.map(function (m) {
     return '<div class="bar-row"><div class="bar-label">' + monthLabel(m) + '</div>' +
       '<div class="bar-track"></div><div class="bar-amount">' + yen(totals[m] || 0) + '</div></div>';
   }).join('');
@@ -213,14 +229,18 @@ function renderMonthView() {
     return (e.date || '').slice(0, 7) === selectedMonth &&
       (selectedDivision === 'すべて' || (e.division || '農業') === selectedDivision);
   });
-  var total = 0;
+  var total = 0, incomeTotal = 0;
   var byCategoryMap = {};
   monthExpenses.forEach(function (e) {
-    total += Number(e.amount || 0);
-    byCategoryMap[e.category] = (byCategoryMap[e.category] || 0) + Number(e.amount || 0);
+    if ((e.kind || '経費') === '収入') { incomeTotal += Number(e.amount || 0); }
+    else {
+      total += Number(e.amount || 0);
+      byCategoryMap[e.category] = (byCategoryMap[e.category] || 0) + Number(e.amount || 0);
+    }
   });
-  $('summaryTitle').textContent = monthLabel(selectedMonth) + 'の経費' + (selectedDivision === 'すべて' ? '' : '（' + selectedDivision + '）') + '（' + monthExpenses.length + '件）';
-  $('monthTotal').textContent = yen(total);
+  $('summaryTitle').textContent = monthLabel(selectedMonth) + 'の収支' + (selectedDivision === 'すべて' ? '' : '（' + selectedDivision + '）') + '（' + monthExpenses.length + '件）';
+  $('monthTotal').innerHTML = '収入 ' + yen(incomeTotal) + ' ／ 経費 ' + yen(total) +
+    '<br>差引 ' + yen(incomeTotal - total);
   var cats = Object.keys(byCategoryMap).map(function (c) {
     return { category: c, total: byCategoryMap[c] };
   }).sort(function (a, b) { return b.total - a.total; });
@@ -252,11 +272,11 @@ function renderExpenses(expenses) {
     return;
   }
   $('expenseList').innerHTML = expenses.map(function (e) {
-    var sub = [e.date, e.field, e.registrant, e.memo].filter(Boolean).map(esc).join(' ／ ');
+    var sub = [e.date, e.field, e.registrant, e.memo, (e.withholding ? '源泉徴収 ' + yen(e.withholding) : '')].filter(Boolean).map(esc).join(' ／ ');
     var link = e.receiptImageUrl
       ? ' <a href="' + esc(e.receiptImageUrl) + '" target="_blank" rel="noopener">レシート</a>' : '';
     return '<div class="expense"><div class="expense-head"><div>' +
-      ((e.division || '農業') === 'スノーボード' ? '<span class="badge">🏂 スノーボード</span>' : '') + '<span class="badge">' + esc(e.category) + '</span>' + esc(e.item) + '</div>' +
+      ((e.division || '農業') === 'スノーボード' ? '<span class="badge">🏂 スノーボード</span>' : '') + ((e.kind || '経費') === '収入' ? '<span class="badge">収入' + (e.incomeSource ? '：' + esc(e.incomeSource) : '') + '</span>' : '<span class="badge">' + esc(e.category) + '</span>') + esc(e.item) + '</div>' +
       '<div class="expense-amount">' + yen(e.amount) + '</div></div>' +
       '<div class="expense-sub">' + sub + link + '</div>' +
       '<div style="text-align:right"><button class="danger" data-delete="' + esc(e.id) + '">削除</button></div></div>';
@@ -273,6 +293,11 @@ function renderExpenses(expenses) {
   });
 }
 
+function updateKindFields() {
+  $('incomeFields').classList.toggle('hidden', $('kind').value !== '収入');
+}
+$('kind').addEventListener('change', updateKindFields);
+
 /* ---------- レシート読み取り ---------- */
 $('receiptButton').addEventListener('click', function () { $('receiptFile').click(); });
 
@@ -286,17 +311,23 @@ $('receiptFile').addEventListener('change', function () {
     var img = $('receiptPreview');
     img.src = dataUrl;
     img.classList.remove('hidden');
-    setMsg('receiptMsg', 'レシートを読み取り中…');
+    setMsg('receiptMsg', '写真を読み取り中…');
     $('receiptButton').disabled = true;
     google.script.run
       .withSuccessHandler(function (draft) {
         $('receiptButton').disabled = false;
+        if (draft.kind) { $('kind').value = draft.kind; updateKindFields(); }
+        if (draft.kind === '収入') {
+          $('division').value = 'スノーボード';
+          if (draft.incomeSource) $('incomeSource').value = draft.incomeSource;
+          if (draft.withholding) $('withholding').value = draft.withholding;
+        }
         if (draft.date) $('date').value = draft.date;
         if (draft.category) $('category').value = draft.category;
         if (draft.item) $('item').value = draft.item;
         if (draft.amount) $('amount').value = draft.amount;
         var memoParts = [];
-        if (draft.storeName) memoParts.push('購入先：' + draft.storeName);
+        if (draft.storeName) memoParts.push((draft.kind === '収入' ? '支払元：' : '購入先：') + draft.storeName);
         if (draft.memo) memoParts.push(draft.memo);
         if (memoParts.length) $('memo').value = memoParts.join('／');
         setMsg('receiptMsg', '読み取りました。内容を確認してから登録してください。', 'ok');
@@ -347,6 +378,9 @@ $('addButton').addEventListener('click', function () {
     memo: $('memo').value.trim(),
     registrant: $('registrant').value,
     division: $('division').value,
+    kind: $('kind').value,
+    incomeSource: $('kind').value === '収入' ? $('incomeSource').value : '',
+    withholding: $('kind').value === '収入' ? Number($('withholding').value || 0) : 0,
     receiptBase64: receiptBase64,
     receiptMimeType: receiptMimeType
   };
@@ -362,7 +396,7 @@ $('addButton').addEventListener('click', function () {
     .withSuccessHandler(function () {
       $('addButton').disabled = false;
       setMsg('addMsg', '登録しました。', 'ok');
-      $('item').value = ''; $('amount').value = ''; $('memo').value = '';
+      $('item').value = ''; $('amount').value = ''; $('memo').value = ''; $('withholding').value = '';
       receiptBase64 = '';
       $('receiptPreview').classList.add('hidden');
       $('receiptFile').value = '';
