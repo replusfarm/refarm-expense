@@ -180,16 +180,20 @@ function loadInitial() {
 }
 
 
+var farmCategories = [];
+var SNOWBOARD_CATEGORIES = ['リフト代', '研修費', '交通費', '通信費', '消耗品費', '作業用衣料費', '修繕費', '保険料', '交際費', '会議費', '広告宣伝費', '動力光熱費', '車両費', '租税公課', '減価償却費', '雑費'];
 function renderCategories(categories) {
+  if (categories) farmCategories = categories;
+  var list = $('division').value === 'スノーボード' ? SNOWBOARD_CATEGORIES : farmCategories;
   var sel = $('category');
   var current = sel.value;
   sel.innerHTML = '';
-  categories.forEach(function (c) {
+  list.forEach(function (c) {
     var opt = document.createElement('option');
     opt.value = c; opt.textContent = c;
     sel.appendChild(opt);
   });
-  if (current) sel.value = current;
+  if (current && list.indexOf(current) !== -1) sel.value = current;
 }
 
 function monthLabel(m) { return m.replace('-', '年') + '月'; }
@@ -297,6 +301,7 @@ function updateKindFields() {
   $('incomeFields').classList.toggle('hidden', $('kind').value !== '収入');
 }
 $('kind').addEventListener('change', updateKindFields);
+$('division').addEventListener('change', function () { renderCategories(); });
 
 /* ---------- レシート読み取り ---------- */
 $('receiptButton').addEventListener('click', function () { $('receiptFile').click(); });
@@ -323,6 +328,10 @@ $('receiptFile').addEventListener('change', function () {
           if (draft.withholding) $('withholding').value = draft.withholding;
         }
         if (draft.date) $('date').value = draft.date;
+        if (draft.category && SNOWBOARD_CATEGORIES.indexOf(draft.category) !== -1 &&
+            ['リフト代', '研修費'].indexOf(draft.category) !== -1) {
+          $('division').value = 'スノーボード'; renderCategories();
+        }
         if (draft.category) $('category').value = draft.category;
         if (draft.item) $('item').value = draft.item;
         if (draft.amount) $('amount').value = draft.amount;
