@@ -63,8 +63,13 @@
   <!-- 追加フォーム -->
   <div class="card">
     <h2>経費・収入を追加</h2>
-    <button id="receiptButton" class="secondary">📸 レシート・明細を撮る／写真を選ぶ</button>
+    <div style="display:flex;gap:8px">
+      <button id="receiptButton" class="secondary" style="flex:1">📸 レシートを撮る</button>
+      <button id="receiptPickButton" class="secondary" style="flex:1">🖼 写真・スクショを選ぶ</button>
+    </div>
+    <div class="hint">カードやPayPayなどレシートがない支払いは、支払い履歴のスクリーンショットを選んでください。</div>
     <input id="receiptFile" type="file" accept="image/*" capture="environment" class="hidden">
+    <input id="receiptPickFile" type="file" accept="image/*" class="hidden">
     <img id="receiptPreview" class="hidden" alt="レシート写真">
     <div id="receiptMsg" class="msg"></div>
 
@@ -310,9 +315,9 @@ $('division').addEventListener('change', function () { renderCategories(); });
 
 /* ---------- レシート読み取り ---------- */
 $('receiptButton').addEventListener('click', function () { $('receiptFile').click(); });
+$('receiptPickButton').addEventListener('click', function () { $('receiptPickFile').click(); });
 
-$('receiptFile').addEventListener('change', function () {
-  var file = $('receiptFile').files[0];
+function handleReceiptFile(file) {
   if (!file) return;
   setMsg('receiptMsg', '写真を準備中…');
   resizeImage(file, function (base64, mimeType, dataUrl) {
@@ -322,10 +327,10 @@ $('receiptFile').addEventListener('change', function () {
     img.src = dataUrl;
     img.classList.remove('hidden');
     setMsg('receiptMsg', '写真を読み取り中…');
-    $('receiptButton').disabled = true;
+    $('receiptButton').disabled = true; $('receiptPickButton').disabled = true;
     google.script.run
       .withSuccessHandler(function (draft) {
-        $('receiptButton').disabled = false;
+        $('receiptButton').disabled = false; $('receiptPickButton').disabled = false;
         if (draft.kind) { $('kind').value = draft.kind; updateKindFields(); }
         if (draft.kind === '収入') {
           $('division').value = 'スノーボード';
@@ -347,12 +352,14 @@ $('receiptFile').addEventListener('change', function () {
         setMsg('receiptMsg', '読み取りました。内容を確認してから登録してください。', 'ok');
       })
       .withFailureHandler(function (err) {
-        $('receiptButton').disabled = false;
+        $('receiptButton').disabled = false; $('receiptPickButton').disabled = false;
         setMsg('receiptMsg', ((err && err.message) || err) + ' 手入力でも登録できます。', 'error');
       })
       .analyzeReceipt(receiptBase64, receiptMimeType, passcode);
   });
-});
+}
+$('receiptFile').addEventListener('change', function () { handleReceiptFile($('receiptFile').files[0]); });
+$('receiptPickFile').addEventListener('change', function () { handleReceiptFile($('receiptPickFile').files[0]); });
 
 /** 送信サイズを抑えるため最大1600pxのJPEGに縮小する */
 function resizeImage(file, callback) {
@@ -415,7 +422,7 @@ $('addButton').addEventListener('click', function () {
       $('item').value = ''; $('amount').value = ''; $('memo').value = ''; $('withholding').value = ''; $('salesAmount').value = ''; $('consumptionTax').value = '';
       receiptBase64 = '';
       $('receiptPreview').classList.add('hidden');
-      $('receiptFile').value = '';
+      $('receiptFile').value = ''; $('receiptPickFile').value = '';
       setMsg('receiptMsg', '');
       loadInitial();
     })
