@@ -76,11 +76,16 @@
     <div id="incomeFields" class="hidden">
       <label for="incomeSource">収入源</label>
       <select id="incomeSource">
+        <option value="野菜くらぶ">野菜くらぶ</option>
         <option value="スクール">スクール</option>
         <option value="関東スノーボード協会">関東スノーボード協会</option>
         <option value="メーカー">メーカー</option>
         <option value="その他">その他</option>
       </select>
+      <label for="salesAmount">売上額・税抜（円・任意）</label>
+      <input id="salesAmount" type="number" inputmode="numeric" placeholder="例：3905008">
+      <label for="consumptionTax">消費税額（円・任意）</label>
+      <input id="consumptionTax" type="number" inputmode="numeric" placeholder="例：312400">
       <label for="withholding">源泉徴収額（円・任意）</label>
       <input id="withholding" type="number" inputmode="numeric" placeholder="例：2042">
     </div>
@@ -390,6 +395,8 @@ $('addButton').addEventListener('click', function () {
     kind: $('kind').value,
     incomeSource: $('kind').value === '収入' ? $('incomeSource').value : '',
     withholding: $('kind').value === '収入' ? Number($('withholding').value || 0) : 0,
+    salesAmount: $('kind').value === '収入' ? Number($('salesAmount').value || 0) : 0,
+    consumptionTax: $('kind').value === '収入' ? Number($('consumptionTax').value || 0) : 0,
     receiptBase64: receiptBase64,
     receiptMimeType: receiptMimeType
   };
@@ -405,7 +412,7 @@ $('addButton').addEventListener('click', function () {
     .withSuccessHandler(function () {
       $('addButton').disabled = false;
       setMsg('addMsg', '登録しました。', 'ok');
-      $('item').value = ''; $('amount').value = ''; $('memo').value = ''; $('withholding').value = '';
+      $('item').value = ''; $('amount').value = ''; $('memo').value = ''; $('withholding').value = ''; $('salesAmount').value = ''; $('consumptionTax').value = '';
       receiptBase64 = '';
       $('receiptPreview').classList.add('hidden');
       $('receiptFile').value = '';
