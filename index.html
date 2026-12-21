@@ -43,7 +43,20 @@
 <header><h2>Re:+farm</h2><p>経費管理システム</p></header>
 <main>
 
-<div id="main">
+<div id="loginView" class="card hidden">
+    <h2>ログイン</h2>
+    <label>名前</label>
+    <select id="loginName">
+      <option value="阿部辰也">阿部辰也</option>
+      <option value="阿部彩未">阿部彩未</option>
+    </select>
+    <label>PersonalID（6桁）</label>
+    <input type="password" id="loginPin" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="6桁の数字">
+    <button class="primary" id="loginButton" type="button">ログイン</button>
+    <div class="msg" id="loginMsg"></div>
+    <p class="hint">経費計算は阿部辰也・阿部彩未専用です。</p>
+  </div>
+  <div id="main" class="hidden">
   <!-- 月ごとの集計 -->
   <div class="card">
     <h2 id="summaryTitle">今月の経費</h2>
@@ -153,7 +166,8 @@ var google = { script: { run: (function () {
 })() } };
 </script>
 <script>
-var passcode = '';
+var passcode = localStorage.getItem('expenseToken') || ''; // 経費トークン（旧passcode引数の位置で送る）
+var loginName = localStorage.getItem('expenseLoginName') || '';
 var receiptBase64 = '';
 var receiptMimeType = 'image/jpeg';
 var allExpenses = [];
@@ -173,19 +187,55 @@ function setMsg(id, text, kind) {
   el.className = 'msg' + (kind ? ' ' + kind : '');
 }
 function fail(id) {
-  return function (err) { setMsg(id, (err && err.message) || String(err), 'error'); };
+  return function (err) { var m = (err && err.message) || String(err); if (m.indexOf('ログインが必要です') !== -1) { showLogin(m); return; } setMsg(id, m, 'error'); };
 }
 
+/* ---------- ログイン ---------- */
+function showLogin(message) {
+  passcode = '';
+  localStorage.removeItem('expenseToken');
+  $('main').classList.add('hidden');
+  $('loginView').classList.remove('hidden');
+  if (loginName) $('loginName').value = loginName;
+  if (message) setMsg('loginMsg', message, 'error');
+}
+function fixRegistrant() {
+  if (loginName) $('registrant').value = loginName;
+  $('registrant').disabled = true;
+}
+function doExpenseLogin() {
+  var name = $('loginName').value;
+  var pin = $('loginPin').value.trim();
+  if (pin.length !== 6 || isNaN(Number(pin))) { setMsg('loginMsg', 'PersonalIDは6桁の数字で入力してください。', 'error'); return; }
+  $('loginButton').disabled = true;
+  setMsg('loginMsg', 'ログイン中…');
+  google.script.run
+    .withSuccessHandler(function (res) {
+      $('loginButton').disabled = false;
+      passcode = res.token;
+      loginName = res.name;
+      localStorage.setItem('expenseToken', passcode);
+      localStorage.setItem('expenseLoginName', loginName);
+      $('loginPin').value = '';
+      setMsg('loginMsg', '');
+      loadInitial();
+    })
+    .withFailureHandler(function (err) {
+      $('loginButton').disabled = false;
+      setMsg('loginMsg', (err && err.message) || String(err), 'error');
+    })
+    .loginExpense(name, pin);
+}
 /* ---------- 初期表示 ---------- */
 function loadInitial() {
   google.script.run
     .withSuccessHandler(function (data) {
-      renderCategories(data.categories);
+      if (data.loginName) { loginName = data.loginName; localStorage.setItem('expenseLoginName', loginName); } $('loginView').classList.add('hidden'); $('main').classList.remove('hidden'); fixRegistrant(); renderCategories(data.categories);
       allExpenses = data.expenses || [];
       renderMonthSelect(data.summary);
       renderMonthView();
     })
-    .withFailureHandler(function(err){ alert((err&&err.message)||err); })
+    .withFailureHandler(function(err){ showLogin((err && err.message) || String(err)); })
     .getInitialData(passcode);
 }
 
@@ -301,7 +351,7 @@ function renderExpenses(expenses) {
       btn.disabled = true;
       google.script.run
         .withSuccessHandler(loadInitial)
-        .withFailureHandler(function (err) { btn.disabled = false; alert((err && err.message) || err); })
+        .withFailureHandler(function (err) { btn.disabled = false; showLogin((err && err.message) || String(err)); })
         .deleteExpense(btn.getAttribute('data-delete'), passcode);
     });
   });
@@ -442,7 +492,9 @@ $('addButton').addEventListener('click', function () {
   $('registrant').value = localStorage.getItem('expenseRegistrant') || '阿部辰也';
   if (['阿部辰也','阿部彩未'].indexOf($('registrant').value) < 0) $('registrant').value = '阿部辰也';
   $('division').value = localStorage.getItem('expenseDivision') || '農業';
-  loadInitial();
+  $('loginButton').addEventListener('click', doExpenseLogin);
+  $('loginPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') doExpenseLogin(); });
+  if (passcode) { loadInitial(); } else { showLogin(''); }
 })();
 </script>
 </body>
